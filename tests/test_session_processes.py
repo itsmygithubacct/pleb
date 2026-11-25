@@ -64,6 +64,13 @@ while True: time.sleep(.05)
         # the rescue-terminal definitions that precede the lifecycle section
         self.rescue = '# --- rescue terminals' + source.split(
             '# --- rescue terminals', 1)[1].split('# --- locate a runnable kilix', 1)[0]
+        # The lifecycle calls _pleb_installed, which the real session defines
+        # earlier. Take it verbatim, its package tree relocated to an empty
+        # fixture path so an installed pleb package cannot reach this test.
+        start = source.index('_PLEB_PACKAGED_TREE=/usr/lib/pleb\n')
+        mapping = source[start:source.index('\n}\n', start) + 3].replace(
+            '_PLEB_PACKAGED_TREE=/usr/lib/pleb',
+            '_PLEB_PACKAGED_TREE=' + str(self.root/'no-package'))
         self.driver = self.root/'session-under-test'
         self.driver.write_text('''#!/bin/bash
 set -u
@@ -74,6 +81,7 @@ _PLEB_RUN_ALIASES_DEFAULT=1
 KILIX_RUN_ALIAS_APPS=
 KILIX_RUN_ALIAS_EXCLUDE_APPS=
 exec >>"$PLEB_LOG" 2>&1
+'''+mapping+'''
 '''+self.rescue+'''
 # --- window manager ---'''+lifecycle)
         self.driver.chmod(0o700)

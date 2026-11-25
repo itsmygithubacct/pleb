@@ -904,10 +904,9 @@ install_capture_portal() {
         /usr/local/share/xdg-desktop-portal/portals/pleb.portal
     run_root install -D -m 0644 "$PLEB_ROOT/share/portals/org.freedesktop.impl.portal.desktop.pleb.service" \
         /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.pleb.service
-    # The distribution owns this audio/video policy. A standalone Pleb install
-    # uses its host's session manager and must not change another desktop's
-    # WirePlumber profile or portal preferences.
-    if [ "${PLEBIAN_OS_MANAGED_INSTALL:-0}" = 1 ]; then
+    # A managed checkout installs the policy that plebian-desktop-base ships
+    # on packaged systems. Standalone installs use the host desktop policy.
+    if [ "${PLEBIAN_OS_MANAGED_INSTALL:-0}" = 1 ] && [ "${PLEB_PACKAGED:-0}" != 1 ]; then
         run_root install -D -m 0644 "$PLEB_ROOT/share/portals/50pleb-video-only.conf" \
             /etc/wireplumber/wireplumber.conf.d/50pleb-video-only.conf
         run_root install -D -m 0644 "$PLEB_ROOT/share/portals/pleb-portals.conf" \
@@ -952,7 +951,27 @@ install_notifications() {
         || die "Could not publish Pleb notifications; rerun the install"
 }
 
+# do_install_packaged — `pleb install` on a system installed from the pleb
+# Debian package. The packages own the session launcher, the xsession entry,
+# the portal, the commands on PATH and Kilix itself, so nothing here runs as
+# root, clones or builds: only this user's storage, shared settings and
+# artwork are prepared.
+do_install_packaged() {
+    ensure_pleb_private_storage
+    [ -f "$KILIX_DIR/kilix-settings" ] && [ ! -L "$KILIX_DIR/kilix-settings" ] \
+        || die "missing or unsafe Kilix settings TUI: $KILIX_DIR/kilix-settings (install the kilix package)"
+    python3 "$KILIX_DIR/kilix-settings" --ensure \
+        || die "could not initialize $GPU_TERMINAL_SETTINGS_FILE"
+    install_standalone_pleb_wallpaper
+    log "done. Pleb is installed from Debian packages; at the LightDM greeter"
+    info "pick the \"Pleb\" session and log in."
+}
+
 do_install() {
+    if [ "$PLEB_PACKAGED" = 1 ]; then
+        do_install_packaged
+        return
+    fi
     [ -f "$PLEB_BIN_SRC" ]    || die "missing $PLEB_BIN_SRC"
     [ -f "$PLEB_DESKTOP_IN" ] || die "missing $PLEB_DESKTOP_IN"
     validate_recovery_document
@@ -1057,6 +1076,9 @@ do_install() {
 # do_uninstall — remove the system session files and command links. Checkouts,
 # caches/state, and packages installed as dependencies are intentionally kept.
 do_uninstall() {
+    if [ "$PLEB_PACKAGED" = 1 ]; then
+        die "Pleb is installed from Debian packages; remove it with: sudo apt remove pleb"
+    fi
     local removed=0
     for f in "$XSESSION_DST" "$SESSION_BIN_DST" "$PLEB_RECOVERY_DOC_DST" \
             "$OPENBOX_CONFIG_DST" "$NOTIFICATION_THEME_DST" "$PLEB_DISPLAYS_DST" "$PLEB_LOCK_DST"; do
