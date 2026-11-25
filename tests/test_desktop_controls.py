@@ -24,7 +24,9 @@ class DesktopControls(unittest.TestCase):
         self.capture.write_text('''#!/usr/bin/python3
 import json,os,sys
 from pathlib import Path
+hints = Path(os.environ['FIXTURE_HINTS'])
 Path(os.environ['FIXTURE_RECORD']).write_text(json.dumps({
+    'hints_at_start':hints.read_text().splitlines() if hints.exists() else [],
     'argv':sys.argv[1:], 'display':os.environ.get('DISPLAY'),
     'authority':os.environ.get('XAUTHORITY'),
     'bus':os.environ.get('DBUS_SESSION_BUS_ADDRESS'),
@@ -38,6 +40,22 @@ Path(os.environ['FIXTURE_RECORD']).write_text(json.dumps({
                         PLEB_DESKTOP_BUS_ADDRESS='unix:path=/physical/bus',
                         DBUS_SESSION_BUS_ADDRESS='unix:path=/private/bus', WAYLAND_DISPLAY='wayland-test',
                         PLEB_SESSION_SERVICES='off', XDG_SESSION_ID='owned-fixture')
+        # Never the real busctl: a direct lock reports LockedHint to logind.
+        self.hints = self.root / 'hints.log'
+        self.env['FIXTURE_HINTS'] = str(self.hints)
+        busctl = self.root / 'busctl'
+        busctl.write_text('#!/bin/sh\necho "$*" >>"$FIXTURE_HINTS"\n')
+        busctl.chmod(0o700)
+
+    def hint_calls(self):
+        return self.hints.read_text().splitlines() if self.hints.exists() else []
+
+    def until(self, predicate, seconds=5):
+        import time
+        deadline = time.monotonic() + seconds
+        while not predicate() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        return predicate()
 
     def test_manual_lock_uses_the_supervised_logind_locker_in_serviced_sessions(self):
         # pleb-session publishes its session id only once its locker runs.
@@ -63,6 +81,67 @@ Path(os.environ['FIXTURE_RECORD']).write_text(json.dumps({
                                         capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('--color=101010', json.loads(self.record.read_text())['argv'])
+
+    HINT = ('call --quiet org.freedesktop.login1 /org/freedesktop/login1/session/auto '
+            'org.freedesktop.login1.Session SetLockedHint b ')
+
+    def test_a_direct_lock_reports_the_lock_to_logind_while_i3lock_runs(self):
+        # Outside the serviced session no xss-lock tells logind; without the
+        # hint, logind clients (Fingerlock custody) never see this lock.
+        self.env.update(PLEB_SESSION_SERVICES='auto', XDG_SESSION_ID='xfce-login')
+        result = subprocess.run([ROOT / 'bin/pleb-lock'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record['hints_at_start'], [self.HINT + 'true'])
+        self.assertIn('--nofork', record['argv'])
+        self.assertIn('--color=101010', record['argv'])
+        self.assertTrue(self.until(lambda: self.hint_calls() == [self.HINT + 'true', self.HINT + 'false']),
+                        self.hint_calls())
+
+    def test_a_direct_lock_returns_while_i3lock_holds_the_screen(self):
+        release = self.root / 'unlock'
+        self.capture.write_text(self.capture.read_text() + f"""
+import time
+while not Path({str(release)!r}).exists(): time.sleep(0.02)
+""")
+        result = subprocess.run([ROOT / 'bin/pleb-lock'], env=self.env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=5)
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(self.record.exists())
+        self.assertEqual(self.hint_calls(), [self.HINT + 'true'])     # still locked
+        release.touch()                                                # the user unlocks
+        self.assertTrue(self.until(lambda: self.hint_calls()[-1:] == [self.HINT + 'false']),
+                        self.hint_calls())
+
+    def test_a_failed_direct_lock_is_reported_and_clears_the_hint(self):
+        self.capture.write_text('#!/bin/sh\nexit 3\n')
+        result = subprocess.run([ROOT / 'bin/pleb-lock'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual(self.hint_calls(), [self.HINT + 'true', self.HINT + 'false'])
+
+    def test_coordinated_and_callback_locks_leave_the_hint_to_xss_lock(self):
+        (self.root / 'loginctl').symlink_to(self.capture)
+        self.env.update(PLEB_SESSION_SERVICES='on', PLEB_DESKTOP_SESSION_ID='owned-fixture')
+        for argv in ([ROOT / 'bin/pleb-lock'], [ROOT / 'bin/pleb-lock', '--nofork']):
+            with self.subTest(argv=argv[1:]):
+                result = subprocess.run(argv, env=self.env, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.hint_calls(), [])
+
+    def test_a_direct_lock_without_busctl_still_locks(self):
+        tools = self.root / 'tools'
+        tools.mkdir()
+        for name in ('bash', 'id', 'sleep'):
+            (tools / name).symlink_to(Path('/usr/bin') / name if (Path('/usr/bin') / name).exists()
+                                      else Path('/bin') / name)
+        (self.root / 'busctl').unlink()
+        self.env['PATH'] = f'{self.root}:{tools}'
+        result = subprocess.run([ROOT / 'bin/pleb-lock'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('--color=101010', json.loads(self.record.read_text())['argv'])
 
     def test_nofork_callback_does_not_recurse_into_the_coordinator(self):
         (self.root / 'loginctl').symlink_to(self.capture)
