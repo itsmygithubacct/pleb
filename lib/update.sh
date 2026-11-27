@@ -1737,18 +1737,18 @@ _rebuild_kilix_fork() {
 }
 
 do_packaged_update() {
-    local rollback="To roll back, install the previous release's frozen suite. Only checkout updates create a recovery snapshot."
+    local recovery="Recovery is apt remove and apt install --reinstall. An interrupted install is recovered with dpkg --configure -a."
     local arg package status _UPDATE_RESTART=no
     local -a installed_packages=() apt_options=()
 
     if [ "$#" -eq 1 ]; then
         case "$1" in
             --check-source-checkouts) info "apt owns updates on this packaged installation."; return 0 ;;
-            --recover-interrupted|--rollback) die "$rollback" ;;
+            --recover-interrupted|--rollback) die "$recovery" ;;
             -h|--help)
                 info "Usage: pleb update [-y|--yes] [--no-restart|--restart]"
                 info "       pleb update --check-source-checkouts"
-                info "$rollback"
+                info "$recovery"
                 return 0 ;;
         esac
     fi
@@ -1773,7 +1773,7 @@ do_packaged_update() {
     info "apt-get upgrade can also upgrade other installed Debian packages."
     # Preserve apt's automatic-install marks on the named dependencies.
     run_root apt-get upgrade --only-upgrade "${apt_options[@]}" "${installed_packages[@]}" || return
-    info "$rollback"
+    info "$recovery"
     if [ "$_UPDATE_RESTART" = yes ]; then
         _offer_restart
     fi

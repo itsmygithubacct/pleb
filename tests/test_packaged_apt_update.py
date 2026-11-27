@@ -5,7 +5,7 @@ from test_packaged_mode import Fixture
 
 
 PACKAGES = ("task-pleb-desktop", "pleb-desktop", "pleb", "kilix")
-ROLLBACK = "install the previous release's frozen suite"
+RECOVERY = "Recovery is apt remove and apt install --reinstall. An interrupted install is recovered with dpkg --configure -a."
 STUB = r"""#!/bin/sh
 set -eu
 name=${0##*/}
@@ -75,8 +75,10 @@ class PackagedAptUpdateTests(Fixture):
                 self.assertEqual(self.privileged_calls(), calls)
                 for package in installed:
                     self.assertIn(f"{package}:\n  Installed: 0.2.4-1\n  Candidate: 0.2.5-1", result.stdout)
-                self.assertIn(ROLLBACK, result.stdout)
-                self.assertIn("snapshot", result.stdout)
+                self.assertIn("apt remove", result.stdout)
+                self.assertIn(RECOVERY, result.stdout)
+                self.assertNotIn("frozen suite", result.stdout)
+                self.assertNotIn("roll back", result.stdout.lower())
                 self.assertFalse((self.home / ".local/gpu_terminal").exists())
 
     def test_source_check_recovery_and_unknown_flags_leave_snapshot_alone(self):
@@ -86,8 +88,9 @@ class PackagedAptUpdateTests(Fixture):
         marker.write_text("original\n")
         for args, success, message in (
             (("--check-source-checkouts",), True, "apt owns updates"),
-            (("--recover-interrupted",), False, ROLLBACK),
-            (("--rollback",), False, ROLLBACK),
+            (("--recover-interrupted",), False, RECOVERY),
+            (("--rollback",), False, RECOVERY),
+            (("--help",), True, RECOVERY),
             (("--typo",), False, "--typo"),
             (("--check-source-checkouts", "--typo"), False, "option"),
         ):
@@ -95,6 +98,8 @@ class PackagedAptUpdateTests(Fixture):
                 result = self.update(*args)
                 self.assertEqual(result.returncode == 0, success, result.stderr)
                 self.assertIn(message, result.stdout if success else result.stderr)
+                self.assertNotIn("frozen suite", result.stdout + result.stderr)
+                self.assertNotIn("roll back", (result.stdout + result.stderr).lower())
                 self.assertEqual(self.privileged_calls(), [])
                 self.assertEqual(marker.read_text(), "original\n")
                 self.assertEqual(list(snapshot.parent.iterdir()), [snapshot])
@@ -111,7 +116,8 @@ class PackagedAptUpdateTests(Fixture):
                 self.calls.unlink(missing_ok=True)
                 result = self.update(FAIL_APT=step, TEST_UID="0")
                 self.assertEqual(result.returncode, 42, result.stderr)
-                self.assertNotIn(ROLLBACK, result.stdout)
+                self.assertNotIn(RECOVERY, result.stdout)
+                self.assertNotIn("frozen suite", result.stdout)
                 command = "apt-cache" if step == "policy" else "apt-get"
                 self.assertEqual(self.privileged_calls()[-1].split()[:2], [command, step])
                 if step == "update":
