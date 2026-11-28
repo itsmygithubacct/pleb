@@ -1024,6 +1024,8 @@ do_install() {
     install_lid_policy
     install_screensaver
     install_notifications
+    run_root install -D -m 0644 "$PLEB_ROOT/lib/power_button_session.py" \
+        /usr/local/lib/pleb/power_button_session.py || die "Could not install the power-button service"
     run_root install -D -m 0755 "$PLEB_BIN_SRC" "$SESSION_BIN_DST"
 
     log "installing xsession entry -> $XSESSION_DST"
@@ -1099,6 +1101,7 @@ do_uninstall() {
     done
     for f in "$LID_POLICY_DST" /usr/local/lib/pleb/capture_transport.so \
             /usr/local/lib/pleb/screensaver.py /usr/local/lib/pleb/session-bin/xdg-screensaver \
+            /usr/local/lib/pleb/power_button_session.py \
             /usr/local/lib/pleb/notification_center.py /usr/local/lib/pleb/.notification_center.py.new \
             /usr/local/share/xdg-desktop-portal/portals/pleb.portal \
             /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.pleb.service; do

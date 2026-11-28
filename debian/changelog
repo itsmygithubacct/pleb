@@ -1,3 +1,9 @@
+pleb (0.2.4~rc1+git20261127.c73df079+power1) UNRELEASED; urgency=medium
+
+  * Send the power manager's Ask action to the desktop shutdown dialog.
+
+ -- itsmygithubacct <itsmygithubacct@users.noreply.github.com>  Sat, 28 Nov 2026 11:43:07 -0000
+
 pleb (0.2.3+packaging3) UNRELEASED; urgency=medium
 
   * Ship the notification stylesheet as Pleb-Smoke so xfce4-notifyd keeps
