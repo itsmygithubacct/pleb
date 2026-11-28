@@ -1,3 +1,4 @@
+import gc
 import importlib.util
 import json
 import os
@@ -25,21 +26,36 @@ class GraphicalDisplaysTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         readfd, writefd = os.pipe()
-        cls.server = subprocess.Popen(
-            ["Xvfb", "-displayfd", str(writefd), "-screen", "0", "1200x800x24", "-nolisten", "tcp", "-noreset"],
-            pass_fds=(writefd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        os.close(writefd)
         try:
-            if not select.select([readfd], [], [], 5)[0]:
-                cls.server.terminate()
-                cls.server.wait(timeout=5)
-                raise RuntimeError("Private X server startup timed out")
-            cls.display = ":" + os.read(readfd, 32).decode().strip()
+            try:
+                cls.server = subprocess.Popen(
+                    ["Xvfb", "-displayfd", str(writefd), "-screen", "0", "1200x800x24",
+                     "-nolisten", "tcp", "-noreset"],
+                    pass_fds=(writefd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            finally:
+                os.close(writefd)
+            cls.addClassCleanup(cls.stop_server)
+            # Xvfb can write the display number and newline separately.
+            # Closing the pipe between writes can abort the server.
+            ready = bytearray()
+            deadline = time.monotonic() + 5
+            while b"\n" not in ready:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([readfd], [], [], remaining)[0]:
+                    raise RuntimeError("Private X server startup timed out")
+                chunk = os.read(readfd, 32)
+                if not chunk or len(ready) + len(chunk) > 32:
+                    raise RuntimeError("Private X server did not return a display number")
+                ready.extend(chunk)
+            number = bytes(ready).strip()
+            if not number.isdigit():
+                raise RuntimeError("Private X server returned an invalid display number")
+            cls.display = ":" + number.decode("ascii")
         finally:
             os.close(readfd)
 
     @classmethod
-    def tearDownClass(cls):
+    def stop_server(cls):
         cls.server.terminate()
         cls.server.wait(timeout=5)
 
@@ -92,7 +108,12 @@ class GraphicalDisplaysTests(unittest.TestCase):
         if self.app.worker:
             self.app.worker.wait(timeout=5)
             self.app.worker = None
+        for callback in self.root.tk.splitlist(self.root.tk.call("after", "info")):
+            self.root.after_cancel(callback)
         self.root.destroy()
+        self.app = self.root = None
+        # Collect closed Tk objects on the test thread, before another worker runs.
+        gc.collect()
 
     def pump_until(self, condition):
         deadline = time.monotonic()+5
