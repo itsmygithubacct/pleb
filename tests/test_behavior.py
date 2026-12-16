@@ -3801,7 +3801,8 @@ class KilixEnginePark(unittest.TestCase):
             build, kilix_state, state = self._build_tree(tmp)
             generation = build / "generations/build.Live"
             generation.mkdir()
-            executable = generation / "sleeper"
+            # Multicall implementations of sleep select the applet by name.
+            executable = generation / "sleep"
             shutil.copy2(sleep, executable)
             process = subprocess.Popen([str(executable), "60"])
             try:

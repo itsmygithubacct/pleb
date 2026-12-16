@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          # The release-hop tests check out the published 0.2.2 revision.
+          fetch-depth: 0
       - name: Install test dependencies
         run: sudo apt-get update && sudo apt-get install -y shellcheck python3-tk python3-pil python3-dbus python3-gi python3-xlib gir1.2-gtk-3.0 x11-xserver-utils build-essential pkg-config libpipewire-0.3-dev xdg-user-dirs xvfb xauth dbus-daemon
       - name: Tests
