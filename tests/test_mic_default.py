@@ -44,7 +44,11 @@ class MicDefaultTests(unittest.TestCase):
         engine = home / "kilix"
         engine.write_text("#!/bin/sh\nexit 0\n")
         engine.chmod(0o755)
-        env = _clean_env(home, GOTELEMETRY="off")
+        # A live test display can cause the session to launch a window
+        # manager. This fixture only needs the recording pactl and the stub.
+        env = _clean_env(home, GOTELEMETRY="off", PLEB_WM="none", PLEB_CLIPBOARD="off")
+        env.pop("DISPLAY", None)
+        env.pop("WAYLAND_DISPLAY", None)
         env.update({"KILIX": str(engine), "PLEB_NO_FILL": "1",
                     "PATH": f"{stubs}{os.pathsep}{system}",
                     "PLEB_LOG": str(home / "state" / "session.log")})

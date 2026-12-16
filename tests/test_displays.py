@@ -250,18 +250,32 @@ class DisplaysTests(unittest.TestCase):
         self.assertEqual(saved["version"], 2)
         self.assertTrue(all(o["scale"] == 1 and o["filter"] == "" for o in saved["outputs"]))
 
+    @staticmethod
+    def initial_response(parent):
+        # The worker syncs the recovery file and applies the layout before
+        # starting the preview timer. Allow the CLI's setup margin for this
+        # first response, then restore the test's short protocol deadline.
+        response_timeout = parent.gettimeout()
+        try:
+            parent.settimeout(40)
+            return parent.recv(65536)
+        finally:
+            parent.settimeout(response_timeout)
+
     def exchange(self, reply=b"confirm", timeout=0.04):
         parent, worker = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         thread = threading.Thread(target=d.transaction, args=(worker, self.backend, self.target, self.config, self.state, timeout))
         thread.start()
-        parent.settimeout(2)
-        message = parent.recv(65536)
-        if message == b"ready":
-            if reply is not None:
-                parent.send(reply)
-            message = parent.recv(65536)
-        parent.close()
-        thread.join(2)
+        try:
+            parent.settimeout(2)
+            message = self.initial_response(parent)
+            if message == b"ready":
+                if reply is not None:
+                    parent.send(reply)
+                message = parent.recv(65536)
+        finally:
+            parent.close()
+            thread.join(2)
         self.assertFalse(thread.is_alive())
         return json.loads(message)
 
@@ -296,7 +310,7 @@ class DisplaysTests(unittest.TestCase):
                                       args=(worker, self.backend, self.target, self.config, self.state, .05))
             thread.start()
             parent.settimeout(3)
-            self.assertEqual(parent.recv(65536), b"ready")
+            self.assertEqual(self.initial_response(parent), b"ready")
             time.sleep(.15)              # past the deadline, inside the rollback
             parent.send(b"revert")
             result = json.loads(parent.recv(65536))
@@ -345,7 +359,7 @@ class DisplaysTests(unittest.TestCase):
         worker.close()
         parent.settimeout(3)
         try:
-            self.assertEqual(parent.recv(65536), b"ready")
+            self.assertEqual(self.initial_response(parent), b"ready")
         finally:
             # EOF is exactly what the worker observes when its UI is killed.
             parent.close()
@@ -581,7 +595,7 @@ class DisplaysTests(unittest.TestCase):
         thread.start()
         parent.settimeout(3)
         try:
-            self.assertEqual(parent.recv(65536), b"ready")
+            self.assertEqual(self.initial_response(parent), b"ready")
             self.backend.state["outputs"].pop(0)
             result = json.loads(parent.recv(65536))
         finally:
@@ -607,7 +621,7 @@ class DisplaysTests(unittest.TestCase):
         thread = threading.Thread(target=d.transaction, args=(worker, self.backend, self.target, self.config, self.state, 1))
         thread.start()
         parent.settimeout(2)
-        self.assertEqual(parent.recv(65536), b"ready")
+        self.assertEqual(self.initial_response(parent), b"ready")
         self.backend.state["outputs"][0]["x"] = 100
         parent.send(b"confirm")
         result = json.loads(parent.recv(65536))

@@ -440,18 +440,15 @@ class Screensaver(unittest.TestCase):
     def test_adapter_hard_death_kills_pending_lock_child(self):
         (self.root / "mode").write_text("drop")
         app = self.spawn(["/usr/bin/python3", "-c", CLIENT, "lock"])
-        self.until(lambda: (self.root / "lock.jsonl").exists())
-        row = json.loads((self.root / "lock.jsonl").read_text().splitlines()[-1])
-        self.external_pidfds.append(os.pidfd_open(row["pid"]))
+        record = self.root / "lock.jsonl"
+        self.until(lambda: record.exists() and record.read_text().endswith("\n"))
+        row = json.loads(record.read_text().splitlines()[-1])
+        child_fd = os.pidfd_open(row["pid"])
+        self.external_pidfds.append(child_fd)
+        self.assertFalse(select.select([child_fd], [], [], 0)[0], "lock child already exited")
         self.stop(self.service, signal.SIGKILL)
-        # Reparented children can be zombies until init reaps them; they cannot
-        # dispatch after death. Assert exit via /proc state or disappearance.
-        def dead():
-            try:
-                return Path("/proc", str(row["pid"]), "stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
-            except FileNotFoundError:
-                return True
-        self.until(dead)
+        # The pidfd remains readable if init reaps the child while we check.
+        self.assertTrue(select.select([child_fd], [], [], 4)[0], "lock child outlived its adapter")
         app.wait(timeout=5)
 
     def test_bus_loss_and_graceful_shutdown_resume_physical_screensaver(self):
