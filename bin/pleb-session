@@ -1589,6 +1589,43 @@ _pleb_run_kilix_supervised() {
     done
 }
 
+# Panes outlive the window that showed them, the login desktop included. A login
+# starts a desktop of its own, so one left detached by an earlier login (its
+# window was closed, or the session was ended from outside) is ended first;
+# Kilix would otherwise reopen it as one more desktop. Every other pane stays.
+# The live command line decides, because the startup program can hand its pane
+# to a login shell when no desktop is selected. A bare `kilix desktop` is what
+# Kilix 95 runs to restart itself. Nothing here may keep a login from starting.
+_pleb_end_left_over_desktops() {
+    [ "${#DESKTOP_ARGS[@]}" -gt 0 ] || return 0
+    timeout 20 /usr/bin/python3 -I - "$KILIX" <<'PY' || true
+import json, os, subprocess, sys
+
+def is_desktop(pid):
+    try:
+        if os.stat(f'/proc/{pid}').st_uid != os.getuid():
+            return False
+        with open(f'/proc/{pid}/cmdline', 'rb') as stream:
+            words = stream.read().split(b'\0')[:-1]
+    except OSError:
+        return False
+    if words[-1:] == [b'--session-start']:
+        words.pop()
+    return len(words) in (2, 3) and words[-1] == b'desktop' and os.path.basename(words[-2]) == b'kilix'
+
+def pty(*words):
+    return subprocess.run([sys.argv[1], 'pty', *words], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, timeout=8).stdout
+
+if any(is_desktop(name) for name in os.listdir('/proc') if name.isdecimal()):
+    for row in json.loads(pty('list', '--json'))['sessions']:
+        if row['attached'] is False and is_desktop(row['child_pid']):
+            receipt = json.loads(pty('kill', row['id'], '--expect-started', str(row['started_millis']),
+                                     '--yes', '--no-caller-check', '--json'))
+            print('--- desktop left by an earlier login:', receipt['result'], '---')
+PY
+}
+
 _PLEB_RECOVER_CRASHES=0
 case "${PLEB_RECOVER_CRASHES:-auto}" in
     1|yes|true|on) _PLEB_RECOVER_CRASHES=1 ;;
@@ -1615,6 +1652,7 @@ if [ "$PLEB_RESPAWN" = 1 ] || [ "$_PLEB_RECOVER_CRASHES" = 1 ]; then
     crashes=0
     delay=1
     while :; do
+        [ "$_PLEB_PTY_RECOVER_STARTUP" = 1 ] || _pleb_end_left_over_desktops
         start=$(date +%s)
         printf -- '--- launching'
         printf ' %q' "$KILIX" "${KILIX_ARGV[@]}" "${FILL_ARGS[@]}" "${DESKTOP_ARGS[@]}"
@@ -1658,6 +1696,7 @@ if [ "$PLEB_RESPAWN" = 1 ] || [ "$_PLEB_RECOVER_CRASHES" = 1 ]; then
     done
 elif [ "$PLEB_WM_OWNED" = 1 ] || [ "$PLEB_SERVICES_ACTIVE" = 1 ]; then
     # Supervised: this shell must outlive kilix so it can stop the WM it started.
+    _pleb_end_left_over_desktops
     printf -- '--- launching'
     printf ' %q' "$KILIX" "${KILIX_ARGV[@]}" "${FILL_ARGS[@]}" "${DESKTOP_ARGS[@]}"
     printf ' ---\n'
@@ -1668,6 +1707,7 @@ elif [ "$PLEB_WM_OWNED" = 1 ] || [ "$PLEB_SERVICES_ACTIVE" = 1 ]; then
     echo "--- kilix exited rc=$PLEB_KILIX_RC; ending session ---"
     exit "$PLEB_KILIX_RC"
 else
+    _pleb_end_left_over_desktops
     printf -- '--- exec'
     printf ' %q' "$KILIX" "${KILIX_ARGV[@]}" "${FILL_ARGS[@]}" "${DESKTOP_ARGS[@]}"
     printf ' ---\n'

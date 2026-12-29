@@ -7,6 +7,7 @@ supplies normalized settings and executes the unchanged lifecycle source text.
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import tempfile
@@ -538,6 +539,111 @@ SystemBus.ListInhibitors=_inhibitors
         self.assertEqual(p.wait(timeout=7), 143, self.log())
         self.assertEqual(len(self.engine_runs()), 2)
         self.assert_stopped(replacement)
+
+    def desktop_login(self, panes, *statuses, answers=True):
+        """A login that starts a desktop, with `panes` left by earlier ones.
+
+        Each pane is (arguments of a real `kilix` process, or None for another
+        program, attached). Returns their processes by position.
+        """
+        source = (ROOT/'bin/pleb-session').read_text()
+        block = source.split('    DESKTOP_ARGS=(env KILIX_IN_OVERLAY=1', 1)[1].split('--session-start)', 1)[0]
+        for name in re.findall(r'\$\{?([A-Z][A-Z0-9_]*)', block):
+            self.env.setdefault(name, '')
+        self.env.update(PLEB_WM='none', PLEB_DESKTOP='1', KILIX_DESKTOP_PROVIDER='external')
+        self.engine_exits(*statuses)
+        engine = (self.bin/'kilix').read_text().split('\n', 1)[1]
+        self.script('kilix', """#!/usr/bin/python3
+import json,os,signal,sys,time
+from pathlib import Path
+root=Path(os.environ['FIXTURE_ROOT'])
+if sys.argv[1:2] == ['desktop']:
+    while True: time.sleep(.05)
+if sys.argv[1:2] == ['pty']:
+    with (root/'pty-calls').open('a') as stream: print(*sys.argv[2:], file=stream)
+    if not """ + repr(answers) + """: sys.exit('no answer')
+    rows=json.loads((root/'panes.json').read_text())
+    if sys.argv[2] == 'list': print(json.dumps({'sessions': rows}))
+    else:
+        os.kill(next(row['child_pid'] for row in rows if row['id'] == sys.argv[3]), signal.SIGKILL)
+        print(json.dumps({'result': 'verified_absent'}))
+    sys.exit()
+""" + engine)
+        rows = []
+        for number, (arguments, attached) in enumerate(panes):
+            command = (['/usr/bin/python3', '-c', 'import time;time.sleep(60)'] if arguments is None
+                       else [str(self.bin/'kilix'), *arguments])
+            pane = subprocess.Popen(command, env=self.env)
+            self.controls.append(pane)
+            self.handles.append((pane.pid, os.pidfd_open(pane.pid)))
+            rows.append({'id': f'pane{number}', 'child_pid': pane.pid, 'attached': attached,
+                         'started_millis': 1000 + number})
+        (self.root/'panes.json').write_text(json.dumps(rows))
+        # A pane's command line is its own only after it has executed.
+        for pane in self.controls:
+            until = time.monotonic() + 5
+            while b'python3' not in Path(f'/proc/{pane.pid}/cmdline').read_bytes().split(b'\0')[0]:
+                self.assertLess(time.monotonic(), until)
+                time.sleep(.01)
+        return self.controls
+
+    def pty_calls(self):
+        path = self.root/'pty-calls'
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_a_new_login_desktop_ends_the_ones_left_over_and_no_other_pane(self):
+        login, restarted = ('desktop', '--session-start'), ('desktop',)
+        panes = self.desktop_login([(login, False), (restarted, False), (login, True),
+                                    (('desktop', 'tui'), False), (None, False)], 0)
+        p = self.start()
+        self.assertEqual(p.wait(timeout=20), 0, self.log())
+        self.assertEqual(self.pty_calls(), [
+            'list --json',
+            'kill pane0 --expect-started 1000 --yes --no-caller-check --json',
+            'kill pane1 --expect-started 1001 --yes --no-caller-check --json'])
+        self.assertEqual([pane.poll() for pane in panes], [-9, -9, None, None, None])
+        self.assertEqual(len(self.engine_runs()), 1)
+        self.assertEqual(self.log().count('desktop left by an earlier login: verified_absent'), 2)
+
+    def test_crash_recovery_keeps_the_desktop_it_is_about_to_reattach(self):
+        self.env['PLEB_RECOVER_CRASHES'] = 'on'
+        self.desktop_login([(('desktop', '--session-start'), True)], 17, 0)
+        p = self.start()
+        self.assertEqual(p.wait(timeout=20), 0, self.log())
+        self.assertEqual([run['recover_startup'] for run in self.engine_runs()], ['0', '1'])
+        self.assertEqual(self.pty_calls(), ['list --json'])
+
+    def test_a_kiosk_restart_ends_the_desktop_of_the_closed_window(self):
+        self.env['PLEB_RESPAWN'] = '1'
+        self.desktop_login([(('desktop', '--session-start'), True)], 0, None)
+        p = self.start()
+        self.child('kilix')
+        rows = json.loads((self.root/'panes.json').read_text())
+        rows[0]['attached'] = False             # closing the window detached it
+        (self.root/'panes.json').write_text(json.dumps(rows))
+        until = time.monotonic() + 12
+        while len(self.engine_runs()) < 2:
+            self.assertLess(time.monotonic(), until, self.log())
+            time.sleep(.02)
+        self.child('kilix', previous=self.engine_runs()[0]['pid'])
+        self.assertEqual([call.split()[0] for call in self.pty_calls()], ['list', 'list', 'kill'])
+        p.terminate()
+        self.assertEqual(p.wait(timeout=7), 143, self.log())
+
+    def test_an_unanswered_question_about_old_panes_never_stops_a_login(self):
+        panes = self.desktop_login([(('desktop', '--session-start'), False)], 0, answers=False)
+        p = self.start()
+        self.assertEqual(p.wait(timeout=20), 0, self.log())
+        self.assertEqual(len(self.engine_runs()), 1)
+        self.assertIsNone(panes[0].poll())
+
+    def test_a_login_without_a_desktop_leaves_every_pane_alone(self):
+        panes = self.desktop_login([(('desktop', '--session-start'), False)], 0)
+        self.env['PLEB_DESKTOP'] = '0'
+        p = self.start()
+        self.assertEqual(p.wait(timeout=20), 0, self.log())
+        self.assertEqual(self.pty_calls(), [])
+        self.assertIsNone(panes[0].poll())
 
     def test_locker_death_during_retry_prevents_replacement_frontend(self):
         self.with_services()
