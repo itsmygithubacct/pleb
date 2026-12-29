@@ -225,6 +225,24 @@ _pleb_stop_owned "$control:$expected" || exit 83
         p = self.start()
         self.assertEqual(p.wait(timeout=7), 0, self.log())
 
+    def test_ended_group_leader_does_not_keep_the_others_running(self):
+        setup = self.driver.read_text().split('PLEB_WM_ACTIVE="$(_pleb_wm_window)"', 1)[0]
+        self.driver.write_text(setup+'''
+setsid sh -c 'sleep 30 & echo $! >"$FIXTURE_ROOT/member.pid"' &
+leader=$!
+wait "$leader"
+"$KILIX" &
+control=$!
+_pleb_record_identity "$control" expected
+_pleb_stop_owned "$leader:1" "$control:$expected"
+stopped=$?
+kill "$(cat "$FIXTURE_ROOT/member.pid")"
+[ "$stopped" = 0 ] || exit 81
+! _pleb_owned_alive "$control" "$expected" || exit 82
+''')
+        p = self.start()
+        self.assertEqual(p.wait(timeout=7), 0, self.log())
+
     def test_cleanup_failure_is_not_reported_as_success(self):
         setup = self.driver.read_text().split('PLEB_WM_ACTIVE="$(_pleb_wm_window)"', 1)[0]
         self.driver.write_text(setup+'\n_pleb_stop_owned() { return 1; }\nexit 0\n')

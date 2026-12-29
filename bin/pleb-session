@@ -855,7 +855,7 @@ _pleb_stop_owned() {
     # PID must never select a different process. Waits are bounded even when a
     # child ignores TERM; Bash reaps SIGCHLD without a later ambiguous PID wait.
     /usr/bin/python3 -I - "$BASHPID" "$@" <<'PY_STOP'
-import os, select, signal, sys, time
+import errno, os, select, signal, sys, time
 parent = int(sys.argv[1])
 held = []
 try:
@@ -868,15 +868,18 @@ try:
             continue
         try:
             fd = os.pidfd_open(pid)
-        except ProcessLookupError:
-            continue
+        except OSError as error:
+            # EINVAL: it has ended too, but its process group keeps the number.
+            if error.errno in (errno.ESRCH, errno.EINVAL):
+                continue
+            raise
         try:
             with open(f"/proc/{pid}/stat") as stream:
                 fields = stream.read().rsplit(")", 1)[1].split()
             if int(fields[1]) != parent or fields[19] != expected:
                 os.close(fd)
                 continue
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             os.close(fd)
             continue
         held.append(fd)
