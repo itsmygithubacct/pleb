@@ -406,7 +406,8 @@ _pleb_installed() {
 }
 
 # No Kilix checkout, but Kilix installed from Debian packages: run that one.
-if [[ ! ${KILIX_DIR+x} ]] && [ ! -e "$GPU_TERMINAL_SOURCE_HOME/kilix/kilix" ] \
+# First setup writes the checkout's usual place to session.env either way.
+if [ ! -e "${KILIX_DIR:-$GPU_TERMINAL_SOURCE_HOME/kilix}/kilix" ] \
         && [ -f /usr/share/kilix/PACKAGED ] && [ ! -L /usr/share/kilix/PACKAGED ]; then
     KILIX_DIR=/usr/share/kilix
 fi
@@ -1598,7 +1599,9 @@ _pleb_run_kilix_supervised() {
 # Kilix would otherwise reopen it as one more desktop. Every other pane stays.
 # The live command line decides, because the startup program can hand its pane
 # to a login shell when no desktop is selected. A bare `kilix desktop` is what
-# Kilix 95 runs to restart itself. Nothing here may keep a login from starting.
+# Kilix 95 runs to restart itself, but `kilix desktop cap` runs the same words in
+# its new tab, with the choice in the environment: such a tab is not a login's.
+# Nothing here may keep a login from starting.
 _pleb_end_left_over_desktops() {
     [ "${#DESKTOP_ARGS[@]}" -gt 0 ] || return 0
     timeout 20 /usr/bin/python3 -I - "$KILIX" <<'PY' || true
@@ -1610,11 +1613,18 @@ def is_desktop(pid):
             return False
         with open(f'/proc/{pid}/cmdline', 'rb') as stream:
             words = stream.read().split(b'\0')[:-1]
+        with open(f'/proc/{pid}/environ', 'rb') as stream:
+            chosen = dict(entry.partition(b'=')[::2] for entry in stream.read().split(b'\0'))
     except OSError:
         return False
-    if words[-1:] == [b'--session-start']:
+    login = words[-1:] == [b'--session-start']
+    if login:
         words.pop()
-    return len(words) in (2, 3) and words[-1] == b'desktop' and os.path.basename(words[-2]) == b'kilix'
+    # The interpreter is given the script's path, unlike the words of `ssh kilix desktop`.
+    if not (len(words) in (2, 3) and words[-1] == b'desktop' and words[-2].endswith(b'/kilix')):
+        return False
+    return login or (chosen.get(b'KILIX_DESKTOP_PROVIDER', b'') in (b'', b'auto', b'external')
+                     and chosen.get(b'KILIX_DESKTOP_FLAVOR') != b'xp')
 
 def pty(*words):
     return subprocess.run([sys.argv[1], 'pty', *words], stdin=subprocess.DEVNULL,

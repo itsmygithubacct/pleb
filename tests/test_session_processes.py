@@ -562,7 +562,7 @@ SystemBus.ListInhibitors=_inhibitors
         """A login that starts a desktop, with `panes` left by earlier ones.
 
         Each pane is (arguments of a real `kilix` process, or None for another
-        program, attached). Returns their processes by position.
+        program, attached, settings of its own). Returns their processes by position.
         """
         source = (ROOT/'bin/pleb-session').read_text()
         block = source.split('    DESKTOP_ARGS=(env KILIX_IN_OVERLAY=1', 1)[1].split('--session-start)', 1)[0]
@@ -588,10 +588,10 @@ if sys.argv[1:2] == ['pty']:
     sys.exit()
 """ + engine)
         rows = []
-        for number, (arguments, attached) in enumerate(panes):
+        for number, (arguments, attached, *settings) in enumerate(panes):
             command = (['/usr/bin/python3', '-c', 'import time;time.sleep(60)'] if arguments is None
-                       else [str(self.bin/'kilix'), *arguments])
-            pane = subprocess.Popen(command, env=self.env)
+                       else arguments if arguments[0] == 'python3' else [str(self.bin/'kilix'), *arguments])
+            pane = subprocess.Popen(command, cwd=self.bin, env={**self.env, **dict(*settings)})
             self.controls.append(pane)
             self.handles.append((pane.pid, os.pidfd_open(pane.pid)))
             rows.append({'id': f'pane{number}', 'child_pid': pane.pid, 'attached': attached,
@@ -622,6 +622,18 @@ if sys.argv[1:2] == ['pty']:
         self.assertEqual([pane.poll() for pane in panes], [-9, -9, None, None, None])
         self.assertEqual(len(self.engine_runs()), 1)
         self.assertEqual(self.log().count('desktop left by an earlier login: verified_absent'), 2)
+
+    def test_a_new_login_keeps_desktops_that_no_login_started(self):
+        """`kilix desktop cap` names its desktop only in the new tab's environment."""
+        own = [(('desktop',), False, {'KILIX_DESKTOP_PROVIDER': 'cap'}),
+               (('desktop',), False, {'KILIX_DESKTOP_PROVIDER': 'tui'}),
+               (('desktop',), False, {'KILIX_DESKTOP_PROVIDER': 'external', 'KILIX_DESKTOP_FLAVOR': 'xp'}),
+               (('python3', 'kilix', 'desktop'), False)]  # the shape of `ssh kilix desktop`
+        old_login = (('desktop', '--session-start'), False, {'KILIX_DESKTOP_PROVIDER': 'cap'})
+        panes = self.desktop_login([*own, old_login], 0)
+        p = self.start()
+        self.assertEqual(p.wait(timeout=20), 0, self.log())
+        self.assertEqual([pane.poll() for pane in panes], [None, None, None, None, -9])
 
     def test_crash_recovery_keeps_the_desktop_it_is_about_to_reattach(self):
         self.env['PLEB_RECOVER_CRASHES'] = 'on'

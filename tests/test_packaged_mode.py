@@ -98,6 +98,35 @@ PACKAGED_DESTINATIONS = {
 }
 
 
+class SessionKilixTests(unittest.TestCase):
+    def kilix_dir(self, base, setting):
+        source = (ROOT / "bin/pleb-session").read_text()
+        block = source[source.index("# No Kilix checkout, but"):source.index('\nKILIX="${KILIX:-')]
+        self.assertEqual(block.count("/usr/share/kilix"), 3)
+        block = block.replace("/usr/share/kilix", str(base / "packaged"))
+        script = f'GPU_TERMINAL_SOURCE_HOME="{base}/sources"\n{setting}\n{block}\nprintf %s "$KILIX_DIR"'
+        result = subprocess.run(["bash", "-uc", script], capture_output=True, text=True, timeout=30,
+                                env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return str(Path(result.stdout).relative_to(base))
+
+    def test_a_setting_that_names_no_checkout_does_not_hide_the_packaged_kilix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            usual, own = f'KILIX_DIR="{base}/sources/kilix"', f'KILIX_DIR="{base}/own"'
+            self.assertEqual(self.kilix_dir(base, usual), "sources/kilix")
+            (base / "packaged").mkdir()
+            (base / "packaged/PACKAGED").touch()
+            for setting in ("", usual, own):
+                self.assertEqual(self.kilix_dir(base, setting), "packaged", setting)
+            for checkout in ("own", "sources/kilix"):
+                (base / checkout).mkdir(parents=True)
+                (base / checkout / "kilix").touch()
+            self.assertEqual(self.kilix_dir(base, ""), "sources/kilix")
+            self.assertEqual(self.kilix_dir(base, usual), "sources/kilix")
+            self.assertEqual(self.kilix_dir(base, own), "own")
+
+
 class DetectionTests(Fixture):
     def test_a_marked_tree_uses_the_package_destinations(self):
         self.mark()
