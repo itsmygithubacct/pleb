@@ -323,7 +323,9 @@ export PLEB_DIR
 
 # kilix engine: where it lives, how to fetch it, and the launcher path.
 # No Kilix checkout, but Kilix installed from Debian packages: use that one.
-if [[ ! ${KILIX_DIR+x} ]] && [ ! -e "$GPU_TERMINAL_SOURCE_HOME/kilix/kilix" ] \
+# A Pleb checkout can still name the place where it is to make a Kilix checkout.
+if { [[ ! ${KILIX_DIR+x} ]] || [ "$PLEB_PACKAGED" = 1 ]; } \
+        && [ ! -e "${KILIX_DIR:-$GPU_TERMINAL_SOURCE_HOME/kilix}/kilix" ] \
         && [ -f /usr/share/kilix/PACKAGED ] && [ ! -L /usr/share/kilix/PACKAGED ]; then
     KILIX_DIR=/usr/share/kilix
 fi

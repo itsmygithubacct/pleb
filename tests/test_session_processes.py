@@ -734,6 +734,17 @@ if sys.argv[1:2] == ['pty']:
         # Persistent broker shells keep this PATH after frontend shutdown.
         self.assertTrue(route.is_dir())
 
+    def test_a_login_does_not_depend_on_the_gui_route(self):
+        source = self.root / 'source'
+        (source / 'config').mkdir(parents=True)
+        (source / 'config/gui_route.py').write_text('raise SystemExit("No space left on device")\n')
+        self.env.update(PLEB_WM='none', PLEB_SERVICES='off', KILIX_DIR=str(source), PLEB_SESSION_HOME=str(self.root/'session'))
+        self.script('kilix', '#!/bin/sh\nprintf "%s" "${KILIX_GUI_ROUTE_BIN-none}" >"$FIXTURE_ROOT/route"\n')
+        self.assertEqual(self.start().wait(timeout=7), 0, self.log())
+        self.assertEqual((self.root/'route').read_text(), 'none')
+        self.assertIn('No space left on device', self.log())
+        self.assertIn('application routing is unavailable', self.log())
+
     def test_missing_locker_prevents_the_engine_from_starting(self):
         self.with_services()
         (self.bin / 'i3lock').unlink()

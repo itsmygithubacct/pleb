@@ -98,6 +98,23 @@ PACKAGED_DESTINATIONS = {
 }
 
 
+class CommandKilixTests(Fixture):
+    def test_the_packaged_command_uses_the_packaged_kilix_when_the_setting_names_none(self):
+        packaged, common = self.base / "packaged", self.tree / "lib/common.sh"
+        source = common.read_text()
+        self.assertIn("KILIX_DIR=/usr/share/kilix\n", source)
+        common.write_text(source.replace("/usr/share/kilix/", f"{packaged}/").replace(
+            "KILIX_DIR=/usr/share/kilix\n", f"KILIX_DIR={packaged}\n"))
+        packaged.mkdir()
+        (packaged / "PACKAGED").touch()
+        # A Pleb checkout keeps the place where it is to make a Kilix checkout.
+        self.assertEqual(self.common("KILIX_DIR"), {"KILIX_DIR": str(self.kilix)})
+        self.mark()
+        self.assertEqual(self.common("KILIX_DIR"), {"KILIX_DIR": str(packaged)})
+        (self.kilix / "kilix").touch()
+        self.assertEqual(self.common("KILIX_DIR"), {"KILIX_DIR": str(self.kilix)})
+
+
 class SessionKilixTests(unittest.TestCase):
     def kilix_dir(self, base, setting):
         source = (ROOT / "bin/pleb-session").read_text()

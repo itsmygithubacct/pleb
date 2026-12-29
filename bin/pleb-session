@@ -1440,15 +1440,19 @@ case "${KILIX_RUN_ALIASES:-}" in
     0|no|false|off) ;;
     *)
         if [ -r "$KILIX_DIR/config/gui_route.py" ]; then
-            _PLEB_GUI_ROUTE_OWNED="$(/usr/bin/python3 -B "$KILIX_DIR/config/gui_route.py" \
-                prepare "$PLEB_SESSION_HOME" "$KILIX_DIR/kilix")" || exit 1
-            export KILIX_GUI_ROUTE_BIN="$_PLEB_GUI_ROUTE_OWNED"
-            export PATH="$KILIX_GUI_ROUTE_BIN:$PATH"
-            # Older PDF wrappers default to /usr/bin/evince rather than PATH.
-            # Supply the routed executable while preserving explicit choices.
-            if [ "${KILIX_PDF_VIEWER_EVINCE+x}" != x ] && \
-                    [ -x "$KILIX_GUI_ROUTE_BIN/evince" ]; then
-                export KILIX_PDF_VIEWER_EVINCE="$KILIX_GUI_ROUTE_BIN/evince"
+            # Without it, for example on a full disk, apps open in plain windows.
+            if _PLEB_GUI_ROUTE_OWNED="$(/usr/bin/python3 -B "$KILIX_DIR/config/gui_route.py" \
+                    prepare "$PLEB_SESSION_HOME" "$KILIX_DIR/kilix")"; then
+                export KILIX_GUI_ROUTE_BIN="$_PLEB_GUI_ROUTE_OWNED"
+                export PATH="$KILIX_GUI_ROUTE_BIN:$PATH"
+                # Older PDF wrappers default to /usr/bin/evince rather than PATH.
+                # Supply the routed executable while preserving explicit choices.
+                if [ "${KILIX_PDF_VIEWER_EVINCE+x}" != x ] && \
+                        [ -x "$KILIX_GUI_ROUTE_BIN/evince" ]; then
+                    export KILIX_PDF_VIEWER_EVINCE="$KILIX_GUI_ROUTE_BIN/evince"
+                fi
+            else
+                echo "--- application routing is unavailable; apps open in their own windows ---"
             fi
         fi ;;
 esac

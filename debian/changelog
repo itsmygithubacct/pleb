@@ -5,7 +5,8 @@ pleb (0.2.4) UNRELEASED; urgency=medium
   * Stop every session process when the session ends, also when one of them has
     ended already and left its process group behind.
   * Use the packaged Kilix when KILIX_DIR names a checkout that is not there,
-    so the session routes graphical apps to Kilix tabs again.
+    so the session routes graphical apps to Kilix tabs again. A login goes on
+    when it cannot prepare that, for example on a full disk.
 
  -- itsmygithubacct <itsmygithubacct@users.noreply.github.com>  Tue, 29 Dec 2026 13:47:32 +0000
 
