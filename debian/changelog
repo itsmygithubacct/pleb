@@ -1,3 +1,11 @@
+pleb (0.2.4+packaging1) UNRELEASED; urgency=medium
+
+  * Depend on xinit so startx is installed without recommended packages.
+  * Look for the packaged temperature and memory dashboards in /usr/bin.
+  * Use the build epoch for files copied from older source trees.
+
+ -- itsmygithubacct <itsmygithubacct@users.noreply.github.com>  Wed, 30 Dec 2026 22:00:00 +0000
+
 pleb (0.2.4) UNRELEASED; urgency=medium
 
   * Set the coordinated version for Plebian-OS 0.2.4.

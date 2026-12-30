@@ -52,5 +52,10 @@ override_dh_auto_install:
 	  $(P)/usr/share/themes/Pleb-Smoke/xfce-notify-4.0/gtk.css
 	install -D -m 0644 docs/RECOVERY.md $(P)/usr/share/pleb/RECOVERY.md
 
+# cp -a and dh_installdocs can keep older checkout times. Include the
+# same timestamps in packages built from a checkout and a source archive.
+execute_before_dh_builddeb:
+	find $(P) -exec touch -h -d "@$${SOURCE_DATE_EPOCH}" -- {} +
+
 override_dh_auto_clean:
 	rm -f $(B)/capture_transport.so

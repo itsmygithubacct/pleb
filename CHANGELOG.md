@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4 — Unreleased
+
+- The Debian package installs `startx` even when recommended packages are
+  disabled. The desktop status command finds the packaged temperature
+  and memory dashboards under `/usr/bin`. Checkout installs continue to
+  use the commands in `~/.local/bin`.
+- Pleb uses the packaged Kilix when the configured checkout is missing.
+  A new login also cleans up processes left by an earlier desktop session.
+
 ## 0.2.3 — 2026-11-16
 
 Released as part of the coordinated Plebian-OS 0.2.3 release. The exact stack

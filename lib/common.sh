@@ -255,10 +255,15 @@ KILIX_LINK="${KILIX_LINK:-/usr/local/bin/kilix}"
 PLEB_LINK="${PLEB_LINK:-/usr/local/bin/pleb}"
 # Shared status-widget and pane-button TUI supplied by the Kilix checkout.
 KILIX_SETTINGS_LINK="${KILIX_SETTINGS_LINK:-/usr/local/bin/kilix-settings}"
-# kilix-tui-utils installs both dashboards under the invoking user's local
-# prefix; Pleb publishes the thermal command for desktop/login PATHs.
-KILIX_TEMPS_BIN="$HOME/.local/bin/kilix-temps"
-KILIX_MEMORY_BIN="$HOME/.local/bin/kilix-memory"
+# The kilix-tui-utils package installs the dashboards under /usr/bin.
+# Checkout installs keep their per-user commands.
+if [ "$PLEB_PACKAGED" = 1 ]; then
+    KILIX_TEMPS_BIN=/usr/bin/kilix-temps
+    KILIX_MEMORY_BIN=/usr/bin/kilix-memory
+else
+    KILIX_TEMPS_BIN="$HOME/.local/bin/kilix-temps"
+    KILIX_MEMORY_BIN="$HOME/.local/bin/kilix-memory"
+fi
 # The Music front end is a client of kilix-amp's control socket rather than a
 # player of its own, so it is the one utility whose usefulness depends on a
 # second repository. Checked at install time for that reason.

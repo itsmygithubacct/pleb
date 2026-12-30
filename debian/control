@@ -12,7 +12,7 @@ Architecture: any
 Depends: kilix,
  python3, python3-xlib, python3-dbus, python3-gi, python3-gi-cairo, python3-tk,
  gir1.2-gtk-3.0, gir1.2-gst-plugins-base-1.0,
- x11-xserver-utils, x11-utils, xterm, openbox, autocutsel,
+ x11-xserver-utils, x11-utils, xinit, xterm, openbox, autocutsel,
  i3lock, xss-lock, lxpolkit, xfce4-power-manager, xfconf, blueman, udiskie,
  ibus, libnotify-bin, dbus-x11, dbus-user-session, xdg-user-dirs,
  xdg-desktop-portal, xdg-desktop-portal-gtk, pipewire, gstreamer1.0-pipewire,

@@ -90,6 +90,8 @@ PACKAGED_DESTINATIONS = {
     "LID_POLICY_DST": "/usr/lib/systemd/logind.conf.d/50-pleb-lid.conf",
     "KILIX_LINK": "/usr/bin/kilix",
     "KILIX_SETTINGS_LINK": "/usr/bin/kilix-settings",
+    "KILIX_TEMPS_BIN": "/usr/bin/kilix-temps",
+    "KILIX_MEMORY_BIN": "/usr/bin/kilix-memory",
     "TMUX_TUI_LINK": "/usr/bin/tmux-tui",
     "TMUX_CLI_LINK": "/usr/bin/tb",
     "PLEB_LINK": "/usr/bin/pleb",
@@ -145,6 +147,12 @@ class SessionKilixTests(unittest.TestCase):
 
 
 class DetectionTests(Fixture):
+    def test_doctor_can_expect_startx_even_with_no_recommends(self):
+        control = (ROOT / "debian/control").read_text()
+        record = control.split("\nPackage: pleb\n", 1)[1].split("\n\n", 1)[0]
+        dependencies = record.split("\nDepends: ", 1)[1].replace("\n ", " ").split("\n", 1)[0]
+        self.assertIn("xinit", [pkg.strip() for pkg in dependencies.split(",")])
+
     def test_a_marked_tree_uses_the_package_destinations(self):
         self.mark()
         values = self.common("PLEB_PACKAGED", "PLEB_DISPLAYS_DST", "OPENBOX_CONFIG_DST",
@@ -162,6 +170,12 @@ class DetectionTests(Fixture):
                                   "PLEB_LINK": "/usr/local/bin/pleb",
                                   "KILIX_SETTINGS_LINK": "/usr/local/bin/kilix-settings",
                                   "NOTIFICATION_THEME_DST": "/usr/local/share/themes/Smoke/xfce-notify-4.0/gtk.css"})
+
+    def test_checkout_keeps_user_dashboard_paths(self):
+        self.assertEqual(self.common("KILIX_TEMPS_BIN", "KILIX_MEMORY_BIN"), {
+            "KILIX_TEMPS_BIN": str(self.home / ".local/bin/kilix-temps"),
+            "KILIX_MEMORY_BIN": str(self.home / ".local/bin/kilix-memory"),
+        })
 
     def test_package_stages_its_own_notification_theme(self):
         rules = (ROOT / "debian/rules").read_text()
