@@ -1737,7 +1737,7 @@ _rebuild_kilix_fork() {
 }
 
 do_packaged_update() {
-    local recovery="Recovery is apt remove and apt install --reinstall. An interrupted install is recovered with dpkg --configure -a."
+    local recovery="After an interruption, wait for APT to exit, then run sudo dpkg --configure -a. Repair files with sudo apt install --reinstall PACKAGE from the signed repository. The apt remove command uninstalls packages. Restore lost data from a verified backup."
     local arg package status _UPDATE_RESTART=no
     local -a installed_packages=() apt_options=()
 

@@ -5,7 +5,7 @@ from test_packaged_mode import Fixture
 
 
 PACKAGES = ("task-pleb-desktop", "pleb-desktop", "pleb", "kilix")
-RECOVERY = "Recovery is apt remove and apt install --reinstall. An interrupted install is recovered with dpkg --configure -a."
+RECOVERY = "After an interruption, wait for APT to exit, then run sudo dpkg --configure -a. Repair files with sudo apt install --reinstall PACKAGE from the signed repository. The apt remove command uninstalls packages. Restore lost data from a verified backup."
 STUB = r"""#!/bin/sh
 set -eu
 name=${0##*/}
@@ -75,7 +75,7 @@ class PackagedAptUpdateTests(Fixture):
                 self.assertEqual(self.privileged_calls(), calls)
                 for package in installed:
                     self.assertIn(f"{package}:\n  Installed: 0.2.4-1\n  Candidate: 0.2.5-1", result.stdout)
-                self.assertIn("apt remove", result.stdout)
+                self.assertIn("apt remove command uninstalls packages", result.stdout)
                 self.assertIn(RECOVERY, result.stdout)
                 self.assertNotIn("frozen suite", result.stdout)
                 self.assertNotIn("roll back", result.stdout.lower())

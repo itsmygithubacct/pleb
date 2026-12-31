@@ -2,6 +2,8 @@
 
 ## 0.2.4 — Unreleased
 
+- Packaged updates now explain how to finish an interrupted install,
+  reinstall a damaged package and restore data from a backup.
 - Pleb passes the six Kilix Voice settings from session and closure
   files to Kilix at login. Explicit environment values still win.
 - The Debian package installs `startx` even when recommended packages are

@@ -1,5 +1,11 @@
 # Updating the stack
 
+**Plebian-OS 0.2.4 requires a fresh install.** On an installed 0.2.4 desktop,
+`pleb update` uses APT. See [package recovery](RECOVERY.md#plebian-os-024-packages)
+for interrupted installations, repairs and restoring a backup.
+
+## Updates on source installations
+
 How `pleb update` revalidates or moves the coordinated release closure, what it
 preserves, and how it rolls back. On a Plebian-OS image the operator procedure
 and upgrade policy are defined by Plebian-OS

@@ -12,6 +12,10 @@ and first-boot provisioning clones it to `~/.local/gpu_terminal/sources/pleb`
 and runs a managed `pleb install`. Pleb also installs on its own on an existing
 Debian or Ubuntu desktop that uses LightDM, as one more session at the greeter.
 
+The 0.2.4 candidate uses a fresh install with a packaged desktop. It
+prepares read-aloud from the image and leaves dictation model downloads
+to the user.
+
 ## What it does
 
 - Adds **Pleb** as a choosable LightDM session; your existing desktop session
@@ -28,8 +32,8 @@ Debian or Ubuntu desktop that uses LightDM, as one more session at the greeter.
   consent-based screen-capture portal, and restart of a crashed Kilix frontend.
 - Configures monitors with timed-preview rollback, and offers kiosk autologin
   and a hard kiosk that relaunches Kilix.
-- Updates Pleb, Kilix and the desktop provider as one coordinated release
-  closure, preserving local edits and rolling back on failure.
+- On source installations, updates Pleb, Kilix and the desktop provider as one
+  coordinated release, preserving local edits and rolling back on failure.
 
 ## Quick start
 
@@ -62,6 +66,12 @@ newer builds the Kilix fork engine. Details are in
 [docs/install.md](docs/install.md).
 
 ## The `pleb` CLI
+
+On a fresh Plebian-OS 0.2.4 desktop, `pleb update` uses APT and can upgrade
+other installed Debian packages. Review the plan before confirming it.
+The install, uninstall and update examples in the table describe checkout
+installations. Use `pleb update --help` for the packaged options.
+See [package recovery](docs/RECOVERY.md#plebian-os-024-packages) for repairs.
 
 | Command | What it does |
 |---|---|
@@ -116,7 +126,7 @@ own configuration, state, cache and data live under
 `~/.local/gpu_terminal/pleb/{config,state,cache,session,data}`, with the shared
 chrome settings in `~/.local/gpu_terminal/settings.conf`.
 
-`pleb update` works on a release closure: the exact Plebian-OS, Pleb, Kilix,
+On a source installation, `pleb update` works on a release closure: the exact Plebian-OS, Pleb, Kilix,
 Kilix 95 and other component commits and artifact pins that one Plebian-OS
 release was accepted with. A hop
 (`--to`, `--latest`) runs the selector from the target release's published tag,

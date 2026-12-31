@@ -597,6 +597,14 @@ ensure_system_deps
         self.assertIn("sudo apt-get update", recovery)
         self.assertIn("sudo apt-get install libxxhash-dev", recovery)
         self.assertIn("complete, release-matched Kilix build", recovery)
+        packages, source = recovery.split("## Failed frontend", 1)
+        for step in ("fresh installation of 0.2.4", "sudo dpkg --configure -a",
+                     "sudo apt install --reinstall PACKAGE", "Restore lost data",
+                     "no package rollback command"):
+            self.assertIn(step, packages)
+        self.assertNotIn("pleb update --rollback", packages)
+        self.assertIn("--prepare-offline-voice", source)
+        self.assertIn("/usr/share/plebian-os/kilix-voice.bundle", source)
         self.assertIn(stable, changelog)
 
     def test_screen_size_passthrough_and_new_env_knobs_are_documented(self):

@@ -1,5 +1,24 @@
 # Pleb session and update recovery
 
+## Plebian-OS 0.2.4 packages
+
+Start with a fresh installation of 0.2.4 and keep a verified backup of your
+files and settings. On this desktop, `pleb update` uses APT. The checkout
+and release selection procedures below apply only to source installations.
+There is no package rollback command.
+
+- If an installation was interrupted, wait for APT to exit. Run
+  `sudo dpkg --configure -a`, then `sudo dpkg --audit` and
+  `sudo apt-get check`. Resolve any errors before retrying the update.
+- To repair a damaged package, check its version and origin with
+  `apt-cache policy PACKAGE`. Replace `PACKAGE` with its name. Reinstall
+  it from the signed repository with `sudo apt install --reinstall PACKAGE`.
+  Removing a package can remove other desktop components.
+- Restore lost data and settings from your backup. Compare speech settings
+  in `/etc/pleb/session.env` with `/usr/share/plebian-os/ollama-release.env`
+  from the same release. Check `/etc/pleb/closure.env` if present and any
+  overrides in the login environment.
+
 ## Failed frontend
 
 In a normal login that owns its window manager and starts desktop services,
@@ -38,6 +57,9 @@ separately from source snapshots.
 
 ## Missing update prerequisites
 
+The following build and checkout instructions apply to source installations.
+For a packaged desktop, follow the [package steps](#plebian-os-024-packages).
+
 Use this when `pleb update` stops during the Kilix prerequisite check or fork
 build with a message such as `pkg-config libxxhash: MISSING`. Your Pleb data is
 not damaged, and no source or data reset is needed.
@@ -69,7 +91,7 @@ incoming release collision beside them as `.from-<short-sha>`. For modified
 tracked files, the release version stays installed and the operator copy is
 left as `.local`. The command reports every such path.
 
-## Plebian-OS: preferred recovery
+## Build dependencies on a Plebian-OS source installation
 
 ```sh
 sudo /usr/local/sbin/plebian-os-install-deps
@@ -95,10 +117,16 @@ detects it before doing new work, invokes the exact cached target selector's
 rollback, reconciles the previous component refs, and removes the pending
 marker only after both succeed.
 
-Inspect the selected and previous closure without changing it with:
+Inspect the selected release without changing it.
 
 ```sh
 pleb update --show
+```
+
+Only if you intend to restore the previous source release, run the rollback
+command. This changes the active release.
+
+```sh
 pleb update --rollback
 ```
 
@@ -182,6 +210,14 @@ running.
 
 ## No speech / no microphone
 
+A fresh offline Plebian-OS 0.2.4 installation prepares read-aloud from
+`/usr/share/plebian-os/kilix-voice.bundle` for the account created by the
+installer. Run `kilix stt --models` to see the available models. A model
+download is a separate choice. Before firstboot completes, the administrator
+can repeat `sudo plebian-os-provision --prepare-offline-voice` to restore a
+missing voice checkout from the image. Back up local changes before moving
+an edited checkout aside. This step leaves firstboot pending.
+
 Read-aloud and dictation are optional. When something they need is missing their
 two top-bar widgets dim, Kilix starts and behaves exactly as before, and
 
@@ -212,6 +248,8 @@ kilix settings --set tts_engine=mbrola
 Read-aloud that stays silent with `espeak-ng` installed is an audio-server
 problem rather than a voice one: `pactl info` shows whether a server is
 reachable, and `pulsemixer` selects the output device.
+
+### Dictation on a source installation
 
 A dimmed microphone means the pinned speech library or the acoustic model is
 missing. The 0.1.7 closure pins both the `libvosk` release and the small English
