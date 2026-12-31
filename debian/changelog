@@ -1,5 +1,6 @@
 pleb (0.2.4+packaging1) UNRELEASED; urgency=medium
 
+  * Pass the selected speech settings to Kilix at login.
   * Depend on xinit so startx is installed without recommended packages.
   * Look for the packaged temperature and memory dashboards in /usr/bin.
   * Use the build epoch for files copied from older source trees.

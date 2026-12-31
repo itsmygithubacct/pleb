@@ -2,6 +2,8 @@
 
 ## 0.2.4 — Unreleased
 
+- Pleb passes the six Kilix Voice settings from session and closure
+  files to Kilix at login. Explicit environment values still win.
 - The Debian package installs `startx` even when recommended packages are
   disabled. The desktop status command finds the packaged temperature
   and memory dashboards under `/usr/bin`. Checkout installs continue to

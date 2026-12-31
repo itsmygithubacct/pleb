@@ -1544,6 +1544,12 @@ if _pleb_desktop_enabled; then
                   "$KILIX" desktop --session-start)
 fi
 
+# Kilix reads speech settings from its environment. A plain assignment in
+# session.env or closure.env has no export attribute. Pass the resolved
+# values to both launch paths without logging URLs in the desktop argv.
+export KILIX_VOICE_REF KILIX_VOICE_LIB_VERSION KILIX_VOICE_LIB_URL
+export KILIX_VOICE_LIB_SHA256 KILIX_VOICE_MODEL_URL KILIX_VOICE_MODEL_SHA256
+
 # --- hand off to kilix -------------------------------------------------------
 # When Pleb started the window manager it has to STAY ALIVE to supervise it: a
 # WM that dies mid-session leaves every native client unmanaged, unfocusable and

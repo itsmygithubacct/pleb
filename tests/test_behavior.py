@@ -688,6 +688,45 @@ exit "$VOICE_INSTALL_EXIT"
             self.assertTrue(session_log.is_file())
             self.assertEqual(stat.S_IMODE(session_log.stat().st_mode), 0o600)
 
+    def test_session_passes_voice_settings_to_kilix_with_environment_precedence(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            observed = tmp / "observed"
+            engine = tmp / "kilix"
+            write_executable(engine, f"#!/bin/sh\nenv >{observed}\n")
+            env = clean_env(tmp)
+            env.update(KILIX=str(engine), PLEB_NO_FILL="1", PLEB_DESKTOP="1",
+                       PLEB_CLOSURE_SYSTEM=str(tmp / "system-closure"),
+                       PLEB_CLOSURE_USER=str(tmp / "user-closure"))
+
+            def launched():
+                subprocess.run([str(ROOT / "bin/pleb-session")], cwd=ROOT, env=env,
+                               capture_output=True, check=True, timeout=20)
+                return dict(line.split("=", 1) for line in observed.read_text().splitlines()
+                            if line.startswith("KILIX_VOICE_"))
+
+            self.assertEqual(launched(), {})
+            values = {
+                "KILIX_VOICE_REF": "a" * 40,
+                "KILIX_VOICE_LIB_VERSION": "0.3.45",
+                "KILIX_VOICE_LIB_URL": "https://example.invalid/voice.whl",
+                "KILIX_VOICE_LIB_SHA256": "b" * 64,
+                "KILIX_VOICE_MODEL_URL": "https://example.invalid/model.zip",
+                "KILIX_VOICE_MODEL_SHA256": "c" * 64,
+            }
+            Path(env["PLEB_ENV_SYSTEM"]).write_text(
+                "".join(f"{key}={value}\n" for key, value in values.items())
+            )
+            self.assertEqual(launched(), values)
+            Path(env["PLEB_ENV_USER"]).write_text("KILIX_VOICE_LIB_VERSION=0.3.46\n")
+            Path(env["PLEB_CLOSURE_SYSTEM"]).write_text("KILIX_VOICE_REF=" + "d" * 40 + "\n")
+            self.assertEqual(launched(), dict(values, KILIX_VOICE_LIB_VERSION="0.3.46",
+                                              KILIX_VOICE_REF="d" * 40))
+            env["KILIX_VOICE_LIB_VERSION"] = "0.3.47"
+            env["PLEB_DESKTOP"] = "0"
+            self.assertEqual(launched(), dict(values, KILIX_VOICE_LIB_VERSION="0.3.47",
+                                              KILIX_VOICE_REF="d" * 40))
+
     def test_session_log_is_private_rotated_and_rejects_symlinks(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
